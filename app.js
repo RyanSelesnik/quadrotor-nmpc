@@ -63,6 +63,7 @@
     azim: -0.68, elev: 0.44, dist: 0.72, tgt: [0.20, 0.20, 0.18],
     tAzim: -0.68, tElev: 0.44, tDist: 0.72, tTgt: [0.20, 0.20, 0.18],
     dragging: false, dragX: 0, dragY: 0,
+    scrubbingTime: false,
     cache: null,
     lastTs: 0,
   };
@@ -301,6 +302,91 @@
     const pass = sim.violations === 0 && sim.ssError <= sc.eps_t * 1.4;
     const offNote = sc.officialTag ? ` · <span style="color:#475569">${sc.officialTag}</span>` : "";
     $("hero-readout").innerHTML = `<strong class="${pass ? "ok" : "warn"}">${pass ? "PASS" : "FAIL"}</strong> · <strong>${sc.label}</strong> · Violations: <strong class="${sim.violations > 0 ? "warn" : "ok"}">${sim.violations}</strong> · SS error: <strong class="${sim.ssError > sc.eps_t ? "warn" : "ok"}">${(sim.ssError * 100).toFixed(2)} cm</strong>${offNote}`;
+    renderHeroTimeline();
+  }
+
+  function renderHeroTimeline() {
+    if (!hero.cache) return;
+    const { sc, sim } = hero.cache;
+    const { ctx, w, h } = setupCanvas($("cv-hero-time"));
+    ctx.clearRect(0, 0, w, h);
+
+    const n = sim.times.length;
+    const k = hero.tIdx;
+    const gap = 26, padL = 36, padR = 12, padT = 18, padB = 22;
+    const pw = (w - padL - padR - 2 * gap) / 3;
+    const ph = h - padT - padB;
+
+    const panel = (idx, title, yMin, yMax, drawFn) => {
+      const x0 = padL + idx * (pw + gap);
+      const sx = (i) => x0 + (i / (n - 1)) * pw;
+      const sy = (v) => padT + ((yMax - Math.max(yMin, Math.min(yMax, v))) / (yMax - yMin)) * ph;
+
+      ctx.strokeStyle = "#94A3B8"; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x0, padT + ph + 2); ctx.lineTo(x0 + pw, padT + ph + 2);
+      ctx.moveTo(x0 - 2, padT); ctx.lineTo(x0 - 2, padT + ph);
+      ctx.stroke();
+
+      drawFn(x0, sx, sy);
+
+      // Playhead
+      ctx.strokeStyle = "#D97706"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(sx(k), padT); ctx.lineTo(sx(k), padT + ph); ctx.stroke();
+
+      ctx.fillStyle = "#1E293B"; ctx.font = `600 9.5px ${FONT_SANS}`; ctx.textAlign = "left";
+      ctx.fillText(title, x0, 11);
+      ctx.fillStyle = "#64748B"; ctx.font = `8.5px ${FONT_MONO}`; ctx.textAlign = "right";
+      ctx.fillText(yMax.toFixed(1), x0 - 4, padT + 4);
+      ctx.fillText(yMin.toFixed(1), x0 - 4, padT + ph + 2);
+      ctx.textAlign = "center";
+      ctx.fillText("0s", x0, padT + ph + 14);
+      ctx.fillText(`${sim.times[n - 1].toFixed(1)}s`, x0 + pw, padT + ph + 14);
+    };
+
+    // A: Distance to target [cm] + settling band eps_t
+    const distCm = sim.states.map((s) => Math.hypot(s[0] - sc.target[0], s[1] - sc.target[1], s[2] - sc.target[2]) * 100);
+    const maxD = Math.max(20, Math.ceil(Math.max(...distCm) / 10) * 10);
+    panel(0, "A · Distance to Target [cm]", 0, maxD, (x0, sx, sy) => {
+      ctx.fillStyle = "rgba(15, 118, 110, 0.13)";
+      ctx.fillRect(x0, sy(sc.eps_t * 100), pw, sy(0) - sy(sc.eps_t * 100));
+      ctx.strokeStyle = hero.mode === "full" ? "#0F766E" : "#B85D19"; ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      distCm.forEach((v, i) => (i === 0 ? ctx.moveTo(sx(i), sy(v)) : ctx.lineTo(sx(i), sy(v))));
+      ctx.stroke();
+    });
+
+    // B: 4 Motor Throttles u1..u4 in [0, 1]
+    panel(1, "B · Motor Throttles u₁..u₄", 0, 1.0, (x0, sx, sy) => {
+      ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 0.9; ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(x0, sy(S.U_EQ)); ctx.lineTo(x0 + pw, sy(S.U_EQ)); ctx.stroke();
+      ctx.setLineDash([]);
+      const cols = ["#1D4E89", "#0F766E", "#7A3E65", "#B85D19"];
+      for (let m = 0; m < 4; m++) {
+        ctx.strokeStyle = cols[m]; ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        sim.inputs.forEach((u, i) => (i === 0 ? ctx.moveTo(sx(i), sy(u[m])) : ctx.lineTo(sx(i), sy(u[m]))));
+        ctx.stroke();
+      }
+    });
+
+    // C: Obstacle clearance [cm]
+    const clrCm = sim.clearances.map((c) => c * 100);
+    const cMin = Math.min(-2, Math.floor(Math.min(...clrCm)));
+    const cMax = Math.max(8, Math.ceil(Math.max(...clrCm) / 5) * 5);
+    panel(2, "C · Obstacle Clearance [cm]", cMin, cMax, (x0, sx, sy) => {
+      if (cMin < 0) {
+        ctx.fillStyle = "rgba(184, 93, 25, 0.13)";
+        ctx.fillRect(x0, sy(0), pw, sy(cMin) - sy(0));
+      }
+      ctx.strokeStyle = "#B85D19"; ctx.lineWidth = 0.9; ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(x0, sy(0)); ctx.lineTo(x0 + pw, sy(0)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#0F766E"; ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      clrCm.forEach((v, i) => (i === 0 ? ctx.moveTo(sx(i), sy(v)) : ctx.lineTo(sx(i), sy(v))));
+      ctx.stroke();
+    });
   }
 
   // =========================================================================
@@ -795,7 +881,7 @@
           : (d.status === "shape" ? '<strong class="warn">SHAPE VIOL (8 ellipse pts)</strong>' : '<strong class="warn">MISSED DEADLINE T_t (0 viol)</strong>');
         $("res-official-readout").innerHTML = `<strong>${d.id}</strong>: ${tag} · settled <strong>${d.settle.toFixed(2)} s</strong> (req ${d.tt.toFixed(1)} s) · thrust Θ = <strong>${d.theta.toFixed(4)}</strong> / ${d.tmax} · MPC time ${d.mpcS.toFixed(1)} s`;
       } else {
-        $("res-official-readout").innerHTML = `Hover any course bar above · <strong>18 / 21 passed</strong> (1st Quartile) · <strong>0</strong> runtime errors · <strong>0</strong> thrust budget violations.`;
+        $("res-official-readout").innerHTML = `Hover any course bar above · <strong>18 / 21 passed</strong> (Top Quartile) · <strong>0</strong> runtime errors · <strong>0</strong> thrust budget violations.`;
       }
     }
   }
@@ -851,6 +937,32 @@
       e.preventDefault();
       hero.tDist = Math.max(0.7, Math.min(4.5, hero.tDist * Math.exp(e.deltaY * 0.002)));
     }, { passive: false });
+
+    // Click or drag on synchronized telemetry timeline to scrub!
+    const cvT = $("cv-hero-time");
+    const scrubTime = (e) => {
+      if (!hero.cache) return;
+      const r = cvT.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const gap = 26, padL = 36, padR = 12;
+      const pw = (r.width - padL - padR - 2 * gap) / 3;
+      let frac = null;
+      for (let idx = 0; idx < 3; idx++) {
+        const x0 = padL + idx * (pw + gap);
+        if (mx >= x0 - 6 && mx <= x0 + pw + 6) { frac = Math.max(0, Math.min(1, (mx - x0) / pw)); break; }
+      }
+      if (frac !== null) {
+        const maxK = hero.cache.sim.states.length - 1;
+        hero.tIdx = Math.round(frac * maxK);
+        hero.tFloat = hero.tIdx;
+        $("hero-time").value = hero.tIdx;
+        hero.playing = false; $("hero-play").textContent = "Play"; $("hero-play").classList.remove("active");
+        renderHero3D();
+      }
+    };
+    cvT.addEventListener("mousedown", (e) => { hero.scrubbingTime = true; scrubTime(e); });
+    window.addEventListener("mouseup", () => { hero.scrubbingTime = false; });
+    cvT.addEventListener("mousemove", (e) => { if (hero.scrubbingTime) scrubTime(e); });
 
     // Section 2 method controls
     $("m-rrt-zz").onclick = () => { meth.rrtSc = "zigzag"; meth.rrtPct = 100; $("m-rrt-zz").classList.add("active"); $("m-rrt-fly").classList.remove("active"); renderMethodRRT(); };

@@ -481,7 +481,7 @@
 
   <div class="kpi-strip">
     <div>
-      <div class="kpi-val"><span class="accent">1st</span> Quartile</div>
+      <div class="kpi-val"><span class="accent">Top</span> Quartile</div>
       <div class="kpi-lbl">18 / 21 blind-graded courses passed · 0 runtime errors</div>
     </div>
     <div>
@@ -537,6 +537,14 @@
       <span class="leg-item"><span class="leg-dash" style="border-color:#1D4E89"></span>RRT* path</span>
     </div>
     <div class="readout" id="hero-readout"></div>
+
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)">
+      <div class="card-head" style="margin-bottom:4px">
+        <span class="card-title" style="font-size:12px">Synchronized Flight Telemetry (click or drag to scrub)</span>
+        <span class="g-label" style="margin:0">Distance to target · 4 motor throttles u₁..u₄ · Obstacle clearance</span>
+      </div>
+      <canvas id="cv-hero-time" data-h="156" style="height:156px;cursor:crosshair"></canvas>
+    </div>
   </div>
 
   <!-- ======================================================================
@@ -718,14 +726,14 @@
        ====================================================================== -->
   <section class="block" id="results">
     <h2><span class="sec-num">03</span>Results</h2>
-    <p class="lead">Evaluated blind across <strong>21 unseen Imperial College grading courses</strong> (nominal &amp; perturbed obstacle arenas), achieving <strong>1st Quartile</strong> with <strong>18 / 21</strong> full completions, <strong>0</strong> runtime errors, and <strong>0</strong> thrust-budget violations.</p>
+    <p class="lead">Evaluated blind across <strong>21 unseen Imperial College grading courses</strong> (nominal &amp; perturbed obstacle arenas), achieving <strong>Top Quartile</strong> with <strong>18 / 21</strong> full completions, <strong>0</strong> runtime errors, and <strong>0</strong> thrust-budget violations.</p>
 
     <div class="grid-2">
       <!-- Left: Official 21-course blind grading chart -->
       <div class="card">
         <div class="card-head">
           <span class="card-title">Official Blind Evaluation (21 Unseen Courses)</span>
-          <span class="card-tag tag-ok">1st Quartile · 18 / 21 PASS</span>
+          <span class="card-tag tag-ok">Top Quartile · 18 / 21 PASS</span>
         </div>
         <canvas id="cv-res-official" data-h="268" style="height:268px"></canvas>
         <div class="readout" id="res-official-readout">Hover any course bar to inspect settling time vs. deadline T<sub>t</sub>, thrust Θ vs. Θ<sub>max</sub>, and violations.</div>
