@@ -54,14 +54,14 @@
   // HERO: LIVE 3D FLIGHT DEMO (WITH 1-CLICK ABLATION MODES)
   // =========================================================================
   const hero = {
-    scId: "unseenC8",
+    scId: "unseenC7",
     mode: "full", // "full" | "noplan" | "noobs"
     playing: true,
     tFloat: 15,
     tIdx: 15,
     cam: "iso",
-    azim: -0.68, elev: 0.44, dist: 1.05, tgt: [0.3, 0.3, 0.24],
-    tAzim: -0.68, tElev: 0.44, tDist: 1.05, tTgt: [0.3, 0.3, 0.24],
+    azim: -0.68, elev: 0.44, dist: 0.72, tgt: [0.20, 0.20, 0.18],
+    tAzim: -0.68, tElev: 0.44, tDist: 0.72, tTgt: [0.20, 0.20, 0.18],
     dragging: false, dragX: 0, dragY: 0,
     cache: null,
     lastTs: 0,
@@ -230,7 +230,7 @@
     // Live N=10 horizon fan
     if (sim.predHorizons[k]) drawCurve(sim.predHorizons[k], "#D97706", 2.2);
 
-    // Start & Target pins
+    // Start pin & 3D Target Tolerance Cube (±eps_t, matching official evaluation cube!)
     const pin = (pt, col, lbl) => {
       const p3 = proj3(pt[0], pt[1], -pt[2]), pF = proj3(pt[0], pt[1], 0);
       if (p3 && pF) {
@@ -239,13 +239,35 @@
       }
       if (p3) {
         ctx.fillStyle = col; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(p3.sx, p3.sy, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p3.sx, p3.sy, 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = col; ctx.font = `600 9px ${FONT_MONO}`; ctx.textAlign = "center";
         ctx.fillText(lbl, p3.sx, p3.sy - 9);
       }
     };
     pin(sc.start, "#0F766E", "START");
-    pin(sc.target, "#D97706", "TARGET");
+
+    // Draw 3D target tolerance cube [target ± eps_t]
+    const ep = Math.max(0.02, sc.eps_t || 0.02);
+    const tc = sc.target;
+    const vCube = [
+      [-ep, -ep, -ep], [ep, -ep, -ep], [ep, ep, -ep], [-ep, ep, -ep],
+      [-ep, -ep, ep], [ep, -ep, ep], [ep, ep, ep], [-ep, ep, ep],
+    ].map(([dx, dy, dz]) => proj3(tc[0] + dx, tc[1] + dy, -tc[2] + dz));
+    if (vCube.every(Boolean)) {
+      const faces = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[3,0,4,7]];
+      ctx.fillStyle = "rgba(122, 62, 101, 0.22)";
+      ctx.strokeStyle = "#7A3E65"; ctx.lineWidth = 1.1;
+      faces.forEach((f) => {
+        ctx.beginPath();
+        f.forEach((idx, i) => (i === 0 ? ctx.moveTo(vCube[idx].sx, vCube[idx].sy) : ctx.lineTo(vCube[idx].sx, vCube[idx].sy)));
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
+      const tTop = proj3(tc[0], tc[1], -tc[2] + ep);
+      if (tTop) {
+        ctx.fillStyle = "#7A3E65"; ctx.font = `600 9px ${FONT_MONO}`; ctx.textAlign = "center";
+        ctx.fillText("TARGET (±ε_t)", tTop.sx, tTop.sy - 6);
+      }
+    }
 
     // 3D Quadrotor
     const R = eulerRot(cur[3], cur[4], cur[5]);
@@ -879,15 +901,32 @@
       el.onmouseleave = () => { s3.hi = null; el.classList.remove("lit"); renderBrysonAndSparse(); };
     });
 
-    // Section 3 Official 21-course hover readout
+    // Section 3 Official 21-course hover readout & click-to-fly reconstructed course!
     const cvOff = $("cv-res-official");
+    const courseToHero = { 1: "unseenC1", 4: "unseenC4", 6: "unseenC6", 7: "unseenC7", 8: "unseenC8", 9: "unseenC9" };
     cvOff.addEventListener("mousemove", (e) => {
       const r = cvOff.getBoundingClientRect();
       const mx = e.clientX - r.left;
       const pw = r.width - 48;
       const idx = Math.floor(((mx - 36) / pw) * S.BENCHMARKS.official21.length);
       const hit = (idx >= 0 && idx < S.BENCHMARKS.official21.length) ? idx : null;
+      cvOff.style.cursor = (hit !== null && courseToHero[S.BENCHMARKS.official21[hit].course]) ? "pointer" : "default";
       if (hit !== resHoverIdx) { resHoverIdx = hit; renderResults(); }
+    });
+    cvOff.addEventListener("click", () => {
+      if (resHoverIdx === null) return;
+      const d = S.BENCHMARKS.official21[resHoverIdx];
+      const scKey = courseToHero[d.course];
+      if (!scKey) return;
+      hero.scId = scKey;
+      hero.mode = "full";
+      hero.tIdx = 0; hero.tFloat = 0;
+      document.querySelectorAll("[data-sc]").forEach((x) => x.classList.toggle("active", x.dataset.sc === scKey));
+      document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("active", x.dataset.mode === "full"));
+      recomputeHero();
+      setHeroCam("iso");
+      renderHero3D();
+      $("demo").scrollIntoView({ behavior: "smooth" });
     });
     cvOff.addEventListener("mouseleave", () => { resHoverIdx = null; renderResults(); });
 
