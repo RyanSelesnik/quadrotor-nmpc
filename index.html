@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quadrotor Obstacle-Aware NMPC — Ryan Selesnik</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --paper: #FAF9F6;
+    --paper-alt: #F3F1EC;
+    --ink: #1E293B;
+    --ink-soft: #475569;
+    --ink-faint: #94A3B8;
+    --rule: #E2E0D8;
+    --rule-dark: #CBD5E1;
+    --teal: #0F766E;
+    --teal-bg: rgba(15, 118, 110, 0.07);
+    --blue: #1D4E89;
+    --alert: #B85D19;
+    --alert-bg: rgba(184, 93, 25, 0.08);
+    --plum: #7A3E65;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; background: var(--paper); color: var(--ink); }
+  body {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 15.5px;
+    line-height: 1.56;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page { max-width: 1000px; margin: 0 auto; padding: 24px 24px 88px; }
+
+  /* Minimal sticky top bar */
+  .topnav {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(250, 249, 246, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+    padding: 10px 0;
+    margin-bottom: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .brand { font-family: var(--serif); font-size: 14.5px; font-weight: 600; color: var(--ink); }
+  .chap-nav { display: flex; gap: 18px; font-family: var(--sans); font-size: 12px; }
+  .chap-nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    padding: 2px 0;
+    border-bottom: 1.5px solid transparent;
+    transition: color 0.12s, border-color 0.12s;
+  }
+  .chap-nav a:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+  /* Hero */
+  .hero { max-width: 780px; margin: 0 0 24px; }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 8px;
+  }
+  .hero h1 {
+    margin: 0 0 10px;
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.16;
+  }
+  .hero p { margin: 0; color: var(--ink-soft); font-size: 16px; line-height: 1.52; }
+
+  /* 3 headline KPI numbers */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 22px 0 26px;
+    padding: 14px 0;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+  @media (max-width: 680px) { .kpi-strip { grid-template-columns: 1fr; gap: 12px; } }
+  .kpi-val {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.15;
+  }
+  .kpi-val .accent { color: var(--teal); }
+  .kpi-lbl {
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-top: 3px;
+  }
+
+  /* Sections */
+  section.block {
+    padding-top: 32px;
+    margin-top: 48px;
+    border-top: 1px solid var(--rule);
+    scroll-margin-top: 60px;
+  }
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-right: 10px;
+  }
+  h2 {
+    margin: 0 0 8px;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .lead {
+    margin: 0 0 22px;
+    max-width: 740px;
+    color: var(--ink-soft);
+    font-size: 15px;
+  }
+
+  /* Grids & cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 820px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: #FFFFFF;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 14px 16px 12px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 6px;
+  }
+  .card-title { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); }
+  .card-tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 2px;
+  }
+  .tag-ok { color: var(--teal); background: var(--teal-bg); }
+  .tag-warn { color: var(--alert); background: var(--alert-bg); }
+  .card-copy {
+    margin: 0 0 12px;
+    font-size: 13.8px;
+    line-height: 1.48;
+    color: var(--ink-soft);
+  }
+
+  /* Controls */
+  .ribbon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    background: var(--paper-alt);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .g-label { font-family: var(--sans); font-size: 11px; color: var(--ink-faint); margin-right: 3px; }
+  .btn {
+    appearance: none;
+    background: #FFFFFF;
+    border: 1px solid var(--rule-dark);
+    border-radius: 2px;
+    padding: 4px 10px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .btn:hover { background: var(--paper-alt); }
+  .btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn.teal.active { background: var(--teal); border-color: var(--teal); color: #FFFFFF; }
+  .btn.warn.active { background: var(--alert); border-color: var(--alert); color: #FFFFFF; }
+
+  .ctrl-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 8px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  input[type="range"] { accent-color: var(--ink); cursor: pointer; height: 3px; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .readout {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    margin-top: 8px;
+    line-height: 1.45;
+  }
+  .readout strong { color: var(--ink); }
+  .readout .ok { color: var(--teal); font-weight: 600; }
+  .readout .warn { color: var(--alert); font-weight: 600; }
+
+  canvas { display: block; width: 100%; }
+
+  /* 3D Hero Stage */
+  .viewport-3d { position: relative; }
+  #cv-hero-3d { cursor: grab; touch-action: none; }
+  #cv-hero-3d:active { cursor: grabbing; }
+  .hud-3d {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: rgba(255, 255, 255, 0.90);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 3px 5px;
+    z-index: 4;
+  }
+  .hud-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: transparent;
+    border: none;
+    border-radius: 2px;
+    padding: 2px 7px;
+    cursor: pointer;
+  }
+  .hud-btn:hover { background: var(--paper-alt); color: var(--ink); }
+  .hud-btn.active { background: var(--teal); color: #FFFFFF; }
+  .hint-3d {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--ink-faint);
+    background: rgba(255, 255, 255, 0.85);
+    padding: 2px 6px;
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-line { width: 16px; height: 2.5px; display: inline-block; border-radius: 1px; }
+  .leg-dash { width: 16px; height: 0; border-top: 2px dashed; display: inline-block; }
+
+  /* Architecture Pipeline Diagram */
+  .pipeline {
+    display: grid;
+    grid-template-columns: 1fr 22px 1fr 22px 1fr;
+    align-items: stretch;
+    gap: 8px;
+    margin: 0 0 26px;
+  }
+  @media (max-width: 780px) {
+    .pipeline { grid-template-columns: 1fr; }
+    .pipe-arrow { display: none; }
+  }
+  .pipe-step {
+    background: var(--paper-alt);
+    border: 1px solid var(--rule);
+    border-top: 2.5px solid var(--ink);
+    border-radius: 2px;
+    padding: 12px 14px;
+  }
+  .pipe-step.stage1 { border-top-color: var(--blue); }
+  .pipe-step.stage2 { border-top-color: var(--teal); }
+  .pipe-step.robust { border-top-color: var(--plum); }
+  .pipe-k {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+  }
+  .pipe-h { font-family: var(--sans); font-size: 13.5px; font-weight: 600; margin: 2px 0 4px; color: var(--ink); }
+  .pipe-p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+  .pipe-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 16px;
+    color: var(--ink-faint);
+  }
+
+  /* Compact 4-pill key choices strip */
+  .pillars {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-top: 20px;
+  }
+  @media (max-width: 820px) { .pillars { grid-template-columns: repeat(2, 1fr); } }
+  .pillar {
+    padding: 10px 12px;
+    background: var(--paper-alt);
+    border-left: 2px solid var(--teal);
+  }
+  .pillar-t { font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 3px; }
+  .pillar-d { font-size: 12.8px; line-height: 1.42; color: var(--ink-soft); margin: 0; }
+
+  /* Interactive color-linked equation bar */
+  .eq-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 7px 12px;
+    margin: 20px 0 14px;
+    background: var(--paper-alt);
+    border-left: 2px solid var(--ink);
+    font-family: var(--serif);
+    font-size: 14.5px;
+  }
+  .sym {
+    font-style: italic;
+    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .sym:hover, .sym.lit { background: rgba(30, 41, 59, 0.10); }
+  .sym-teal { color: var(--teal); }
+  .sym-blue { color: var(--blue); }
+  .sym-alert { color: var(--alert); }
+  .sym-plum { color: var(--plum); }
+  .eq-hint { font-family: var(--sans); font-size: 11px; color: var(--ink-faint); font-style: normal; }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 138px 1fr 72px;
+    align-items: center;
+    gap: 10px;
+    margin: 5px 0;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  .slider-row .val { font-family: var(--mono); text-align: right; color: var(--ink); font-weight: 600; font-size: 11.5px; }
+
+  /* Optional expandable math drawer */
+  details.math-drawer {
+    margin-top: 18px;
+    background: var(--paper-alt);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 10px 14px;
+  }
+  details.math-drawer summary {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--teal);
+    cursor: pointer;
+    user-select: none;
+  }
+  .eq-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  @media (max-width: 780px) { .eq-grid { grid-template-columns: 1fr; } }
+  .eq-box {
+    background: #FFFFFF;
+    border: 1px solid var(--rule);
+    border-left: 2px solid var(--teal);
+    padding: 10px 12px;
+    overflow-x: auto;
+  }
+  .eq-box-lbl { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--ink-soft); margin-bottom: 4px; }
+  .katex { font-size: 0.96em; }
+
+  /* Clean result tables */
+  .res-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .res-table th {
+    font-weight: 600;
+    font-size: 11px;
+    color: var(--ink-soft);
+    padding: 5px 6px 7px;
+    border-bottom: 1.5px solid var(--ink);
+    text-align: center;
+  }
+  .res-table th:first-child { text-align: left; }
+  .res-table td { padding: 7px 6px; text-align: center; border-bottom: 1px solid var(--rule); }
+  .res-table td:first-child { text-align: left; font-weight: 500; }
+  .res-table tr.pass { background: var(--teal-bg); }
+  .res-table tr.fail { background: var(--alert-bg); }
+  .res-table tbody tr:last-child td { border-bottom: 1.5px solid var(--ink); }
+  .bar-bg { width: 64px; height: 4px; background: var(--rule); margin: 4px auto 0; position: relative; border-radius: 1px; }
+  .bar-fg { height: 100%; position: absolute; left: 0; top: 0; border-radius: 1px; }
+  .pass-txt { color: var(--teal); font-weight: 700; font-family: var(--mono); font-size: 11px; }
+  .fail-txt { color: var(--alert); font-weight: 700; font-family: var(--mono); font-size: 11px; }
+
+  footer {
+    margin-top: 56px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-faint);
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <nav class="topnav">
+    <span class="brand">Quadrotor Obstacle-Aware NMPC</span>
+    <div class="chap-nav">
+      <a href="#demo">Live Demo</a>
+      <a href="#problem">1 · Problem</a>
+      <a href="#method">2 · Method</a>
+      <a href="#results">3 · Results</a>
+    </div>
+  </nav>
+
+  <!-- ======================================================================
+       HERO + LIVE 3D SHOWCASE (INSTANT UNDERSTANDING AT A GLANCE)
+       ====================================================================== -->
+  <div class="hero" id="demo">
+    <div class="kicker">Predictive Control · 12-State Nonlinear Quadrotor · Ryan Selesnik</div>
+    <h1>Two-Stage Nonlinear MPC for Quadrotor Obstacle Navigation</h1>
+    <p>An offline 3D RRT* + trajectory optimiser paired with an online offset-free MPC controller — flying a nonlinear quadrotor through 1 mm gaps, over walls, and under ±10% model mismatch with zero per-course retuning.</p>
+  </div>
+
+  <div class="kpi-strip">
+    <div>
+      <div class="kpi-val"><span class="accent">1st</span> Quartile</div>
+      <div class="kpi-lbl">18 / 21 blind-graded courses passed · 0 runtime errors</div>
+    </div>
+    <div>
+      <div class="kpi-val"><span class="accent">9 / 10</span> Perturbed</div>
+      <div class="kpi-lbl">Problem 3 perturbed obstacle courses passed with 0 violations</div>
+    </div>
+    <div>
+      <div class="kpi-val"><span class="accent">10×</span> less drift</div>
+      <div class="kpi-lbl">8.70 cm → 0.87 cm steady-state error under +10% mismatch</div>
+    </div>
+  </div>
+
+  <!-- Interactive 3D Hero Demo -->
+  <div class="ribbon">
+    <div class="btn-group">
+      <span class="g-label">Unseen Eval</span>
+      <button class="btn active" data-sc="unseenC8">C8 · Twin Walls</button>
+      <button class="btn" data-sc="unseenC7">C7 · Slit Gap</button>
+      <button class="btn" data-sc="unseenC6">C6 · Arch Wall</button>
+      <button class="btn" data-sc="unseenC9">C9 · High Wall</button>
+      <span class="g-label" style="margin-left:6px">Stress</span>
+      <button class="btn" data-sc="multi3d">5 Pillars</button>
+      <button class="btn" data-sc="zigzag">Zig-Zag</button>
+    </div>
+    <div class="btn-group">
+      <span class="g-label">Controller</span>
+      <button class="btn teal active" data-mode="full">Full Solution</button>
+      <button class="btn warn" data-mode="noplan">No Offline Plan</button>
+      <button class="btn warn" data-mode="noobs">+10% Mass, No Observer</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="viewport-3d">
+      <div class="hud-3d">
+        <button class="hud-btn active" data-cam="iso">Iso</button>
+        <button class="hud-btn" data-cam="top">Top</button>
+        <button class="hud-btn" data-cam="side">Side</button>
+      </div>
+      <canvas id="cv-hero-3d" data-h="390" style="height:390px"></canvas>
+      <div class="hint-3d">Drag to orbit · Scroll to zoom</div>
+    </div>
+
+    <div class="ctrl-line">
+      <button class="btn active" id="hero-play">Pause</button>
+      <input type="range" id="hero-time" min="0" max="60" value="15" style="flex:1" />
+      <span class="mono" id="hero-tlabel" style="min-width:44px;text-align:right">1.5 s</span>
+    </div>
+
+    <div class="legend-row">
+      <span class="leg-item"><span class="leg-line" style="background:#0F766E"></span>Online MPC flight</span>
+      <span class="leg-item"><span class="leg-line" style="background:#D97706"></span>N=10 prediction horizon</span>
+      <span class="leg-item"><span class="leg-line" style="background:#B85D19"></span>Stage 1 smooth ref</span>
+      <span class="leg-item"><span class="leg-dash" style="border-color:#1D4E89"></span>RRT* path</span>
+    </div>
+    <div class="readout" id="hero-readout"></div>
+  </div>
+
+  <!-- ======================================================================
+       SECTION 1: THE PROBLEM (TWO CONCRETE FAILURE MODES)
+       ====================================================================== -->
+  <section class="block" id="problem">
+    <h2><span class="sec-num">01</span>The Problem</h2>
+    <p class="lead">Controlling a 12-state nonlinear quadrotor inside tight, obstacle-filled workspaces with a 100 ms real-time budget breaks standard MPC in two distinct ways.</p>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Failure 1 · Non-convex obstacles trap online MPC</span>
+          <span class="card-tag tag-warn">7 violations · FAIL</span>
+        </div>
+        <p class="card-copy">An elliptical pillar's exterior is non-convex. Given a short horizon (<span class="mono">N = 10</span>) and a straight-line guess, the local SQP solver gets stuck behind the obstacle (<span class="mono">exitflag ≤ 0</span>) and momentum carries the drone straight through it.</p>
+        <canvas id="cv-prob-obs" data-h="195" style="height:195px"></canvas>
+        <div class="readout"><strong class="warn">Red dashed:</strong> online-only MPC clips the pillars · <strong class="ok">Teal:</strong> two-stage RRT* + NLP threads every gap cleanly.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Failure 2 · ±10% model mismatch causes altitude sag</span>
+          <span class="card-tag tag-warn">8.7 cm sag · FAIL</span>
+        </div>
+        <p class="card-copy">When actual mass or lift differs by 10% from the nominal model, the hover throttle <span class="mono">u_eq = 0.473</span> no longer balances gravity. Standard MPC hangs permanently below the target and misses the settling band.</p>
+        <canvas id="cv-prob-sag" data-h="195" style="height:195px"></canvas>
+        <div class="readout"><strong class="warn">Orange dashed:</strong> +10% mass hangs 8.7 cm off-target · <strong class="ok">Teal:</strong> offset-free observer restores settling.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       SECTION 2: THE METHOD (3-STEP SOLUTION)
+       ====================================================================== -->
+  <section class="block" id="method">
+    <h2><span class="sec-num">02</span>The Method</h2>
+    <p class="lead">We decouple global path-finding from fast local tracking, smooth the 3D obstacle geometry so gradients work in altitude too, and add a lightweight vertical disturbance observer.</p>
+
+    <!-- 3-step visual architecture -->
+    <div class="pipeline">
+      <div class="pipe-step stage1">
+        <div class="pipe-k">Stage 1 · Offline (Once)</div>
+        <div class="pipe-h">3D RRT* + Smooth NLP</div>
+        <p class="pipe-p">Finds a collision-free 3D path (around gaps or over walls) and refines it into a dynamically feasible reference trajectory.</p>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step stage2">
+        <div class="pipe-k">Stage 2 · Online (Every 0.1 s)</div>
+        <div class="pipe-h">Receding-Horizon NMPC</div>
+        <p class="pipe-p">Tracks a sliding <span class="mono">N = 10</span> reference window using 4th-order Hermite–Simpson collocation, Bryson weights, and exact analytical Jacobians.</p>
+      </div>
+      <div class="pipe-arrow">+</div>
+      <div class="pipe-step robust">
+        <div class="pipe-k">Robustness · Every Step</div>
+        <div class="pipe-h">Offset-Free Observer d̂</div>
+        <p class="pipe-p">Estimates unmodelled vertical acceleration mismatch and biases the MPC dynamics defects to cancel steady-state drift.</p>
+      </div>
+    </div>
+
+    <!-- Three simple interactive proof-of-concept visuals -->
+    <div class="grid-3">
+      <!-- 2A: RRT* + NLP -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">A · Offline RRT* → Smooth NLP</span>
+        </div>
+        <p class="card-copy">RRT* adapts its margin to the tightest gap (<span class="mono">g_min/3</span>) and biases 25% of samples above obstacle ceilings. The offline NLP then smooths the jagged path into flyable dynamics.</p>
+        <canvas id="cv-m-rrt" data-h="175" style="height:175px"></canvas>
+        <div class="ctrl-line">
+          <button class="btn active" id="m-rrt-zz">Zig-Zag</button>
+          <button class="btn" id="m-rrt-fly">Fly-Over</button>
+          <button class="btn teal active" id="m-rrt-anim" style="margin-left:auto">Replay</button>
+        </div>
+      </div>
+
+      <!-- 2B: Sigmoid height gate -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">B · Sigmoid-Gated 3D Obstacles</span>
+        </div>
+        <p class="card-copy">Obstacles have finite height <span class="mono">h</span>. Blending the ellipse with a smooth sigmoid <span class="mono">σ(z)</span> lets SQP see a continuous upward gradient and discover fly-over paths.</p>
+        <canvas id="cv-m-sig" data-h="175" style="height:175px"></canvas>
+        <div class="ctrl-line">
+          <span>Altitude z</span>
+          <input type="range" id="m-sig-z" min="-0.44" max="-0.06" step="0.005" value="-0.25" style="flex:1" />
+          <span class="mono" id="m-sig-zv">−0.25 m</span>
+        </div>
+      </div>
+
+      <!-- 2C: Offset-free observer -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">C · Offset-Free Disturbance Fix</span>
+        </div>
+        <p class="card-copy">Drag mass mismatch below. The observer learns the vertical acceleration deficit <span class="mono">d̂</span> in &lt;1 s and shifts the hover balance automatically.</p>
+        <canvas id="cv-m-obs" data-h="175" style="height:175px"></canvas>
+        <div class="ctrl-line">
+          <span>Mass</span>
+          <input type="range" id="m-obs-m" min="-10" max="15" step="1" value="10" style="flex:1" />
+          <span class="mono" id="m-obs-mv">+10%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Real-time & Zero-Tuning Core: Bryson + Sparse 172-Var NLP -->
+    <div style="margin-top:26px">
+      <div class="card-title" style="font-size:15px;margin-bottom:4px">Why It Runs in Real Time (&lt; 100 ms) With Zero Per-Course Tuning</div>
+      <p class="card-copy" style="max-width:780px;margin-bottom:4px">Every cost weight scales automatically from course geometry via Bryson's rule (<span class="mono">wᵢ = 1/δᵢ²</span>), while precomputing the sparse block-diagonal Hessian <span class="mono">H</span> and analytical block-bidiagonal Jacobian <span class="mono">∂φ/∂ω</span> cuts SQP solve time by ~30%.</p>
+
+      <div class="eq-bar">
+        <span>
+          V(<span class="sym sym-blue" data-s3="w">ω</span>) = ½ <span class="sym sym-blue" data-s3="w">ω</span>ᵀ <span class="sym sym-teal" data-s3="H">H</span> <span class="sym sym-blue" data-s3="w">ω</span> + <span class="sym sym-plum" data-s3="ft">f<sub>t</sub></span>ᵀ <span class="sym sym-blue" data-s3="w">ω</span>
+          &nbsp;&nbsp;·&nbsp;&nbsp;
+          ∇V = <span class="sym sym-teal" data-s3="H">H</span>ω + <span class="sym sym-plum" data-s3="ft">f<sub>t</sub></span>
+          &nbsp;&nbsp;·&nbsp;&nbsp;
+          <span class="sym sym-alert" data-s3="J">∂φ/∂ω</span> (block-bidiagonal)
+        </span>
+        <span class="eq-hint">· hover symbols or matrix blocks</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Live Bryson's Rule Calculator (brysonWeights.m)</span>
+            <div class="btn-group">
+              <button class="btn" data-s3p="tiny">Tiny 0.3m</button>
+              <button class="btn active" data-s3p="corridor">45° Corridor</button>
+              <button class="btn" data-s3p="long">3.0m Long</button>
+            </div>
+          </div>
+          <div class="slider-row"><span>Travel distance d</span><input type="range" id="s3-d" min="0.2" max="3.0" step="0.05" value="0.65" /><span class="val" id="s3-d-v">0.65 m</span></div>
+          <div class="slider-row"><span>Time budget T<sub>t</sub></span><input type="range" id="s3-tt" min="2.0" max="8.0" step="0.2" value="5.0" /><span class="val" id="s3-tt-v">5.0 s</span></div>
+          <div class="slider-row"><span>Settling tol ε<sub>t</sub></span><input type="range" id="s3-eps" min="0.005" max="0.05" step="0.005" value="0.020" /><span class="val" id="s3-eps-v">0.020 m</span></div>
+          <canvas id="cv-s3-bryson" data-h="164" style="height:164px;margin-top:6px"></canvas>
+          <div class="readout" id="s3-bryson-readout"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Interactive NLP Sparsity Inspector (N = 10, ω ∈ ℝ¹⁷²)</span>
+            <div class="btn-group">
+              <button class="btn active" id="s3-view-H">Hessian H (172×172)</button>
+              <button class="btn" id="s3-view-J">Jacobian ∂φ/∂ω (120×172)</button>
+            </div>
+          </div>
+          <canvas id="cv-s3-sparse" data-h="246" style="height:246px"></canvas>
+          <div class="readout" id="s3-sparse-readout"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clean collapsible math appendix for readers who want the exact equations -->
+    <details class="math-drawer">
+      <summary>Show exact NLP formulation &amp; equations (optional)</summary>
+      <div class="eq-grid">
+        <div class="eq-box">
+          <div class="eq-box-lbl">Online Receding-Horizon NLP (N = 10, ω ∈ ℝ¹⁷²)</div>
+          <div class="tex-block" data-tex="\min_{\bm{\omega}}\;\tfrac{1}{2}\bm{\omega}^\top \bm{H}\bm{\omega} + \bm{f}_t^\top\bm{\omega}\quad\text{s.t.}\;\bm{\varphi}_k^{\text{HS}} = \bm{0},\; g(\bm{\omega}) \le 0,\; u_i \in [0,1]"></div>
+        </div>
+        <div class="eq-box">
+          <div class="eq-box-lbl">Compressed Hermite–Simpson Defect (4th-order)</div>
+          <div class="tex-block" data-tex="\bm{\varphi}_k^{\text{HS}} = \bm{x}_{k+1} - \bm{x}_k - \tfrac{T_s}{6}(\bm{f}_L + 4\bm{f}_C + \bm{f}_R) - T_s\bm{B}_d\hat{d} = \bm{0}"></div>
+        </div>
+        <div class="eq-box">
+          <div class="eq-box-lbl">Sigmoid-Gated Elliptical Cylinder (α = 2000)</div>
+          <div class="tex-block" data-tex="c_j = c_{xy}\,\sigma(p_z) - (1 - \sigma(p_z)) \le 0,\quad \sigma = \big(1 + e^{-\alpha(p_z - h_j + \varepsilon_z)}\big)^{-1}"></div>
+        </div>
+        <div class="eq-box">
+          <div class="eq-box-lbl">Offset-Free Vertical Disturbance Observer (State 9)</div>
+          <div class="tex-block" data-tex="\hat{\bm{x}}_{k+1} = \bm{x}_k + T_s\big(\bm{f}(\bm{x}_k,\bm{u}_k) + \bm{B}_d\hat{d}_k\big),\quad \hat{d}_{k+1} = \hat{d}_k + \gamma\bm{B}_d^\top(\bm{y}_k - \hat{\bm{x}}_k)"></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ======================================================================
+       SECTION 3: THE RESULTS (OFFICIAL 21-COURSE EVALUATION + ABLATION)
+       ====================================================================== -->
+  <section class="block" id="results">
+    <h2><span class="sec-num">03</span>Results</h2>
+    <p class="lead">Evaluated blind across <strong>21 unseen Imperial College grading courses</strong> (nominal &amp; perturbed obstacle arenas), achieving <strong>1st Quartile</strong> with <strong>18 / 21</strong> full completions, <strong>0</strong> runtime errors, and <strong>0</strong> thrust-budget violations.</p>
+
+    <div class="grid-2">
+      <!-- Left: Official 21-course blind grading chart -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Official Blind Evaluation (21 Unseen Courses)</span>
+          <span class="card-tag tag-ok">1st Quartile · 18 / 21 PASS</span>
+        </div>
+        <canvas id="cv-res-official" data-h="268" style="height:268px"></canvas>
+        <div class="readout" id="res-official-readout">Hover any course bar to inspect settling time vs. deadline T<sub>t</sub>, thrust Θ vs. Θ<sub>max</sub>, and violations.</div>
+      </div>
+
+      <!-- Right: Part 2 Ablation + Offset-free 10x drop -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Ablation Study (45° Box, 2 Ellipses, +10% Perturbation)</span>
+          <span class="card-tag tag-ok">Both modules necessary</span>
+        </div>
+        <table class="res-table" id="tbl-ablation"></table>
+        <div style="margin-top:16px">
+          <div class="card-title" style="margin-bottom:6px">Steady-State Error Under ±10% Perturbation</div>
+          <canvas id="cv-res-bar" data-h="104" style="height:104px"></canvas>
+        </div>
+        <div class="readout">On the official suite: <strong>0</strong> controller errors (21/21), <strong>0</strong> Θ<sub>max</sub> violations, and <strong>9/10</strong> perturbed Problem-3 courses passed with <strong>0</strong> obstacle violations (only C10 missed the 4.5 s settling deadline).</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Direct-Transcription Nonlinear MPC for Quadrotor Navigation · Imperial College London</span>
+    <span>Built directly from exact 12-state dynamics &amp; real coursework benchmarks</span>
+  </footer>
+
+</div>
+
+<script src="sim_engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
