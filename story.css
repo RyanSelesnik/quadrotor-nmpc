@@ -1,0 +1,115 @@
+:root {
+  --paper: #FAF9F6; --ink: #2C3136; --muted: #5F656A; --faint: #9A9E9F; --hairline: #E2E0D8;
+  --teal: #4A6D6C; --alert: #9C6148; --blue: #4D627C; --plum: #75596C;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
+body { margin: 0; font-family: var(--serif); }
+.chap-num { color: var(--muted); font: 400 0.72rem/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Scroll-driven scenes: a pinned stage with short captions */
+.scroll-scene { position: relative; height: calc(var(--screens) * 100vh); }
+.scroll-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.scroll-canvas { position: absolute !important; inset: 0; }
+.scroll-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+.scroll-canvas .scene-hud { display: none; }
+
+.scroll-captions { position: absolute; inset: 0; pointer-events: none; }
+.scroll-captions::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 48%;
+  background: linear-gradient(90deg, rgba(250, 249, 246, 0.96) 62%, rgba(250, 249, 246, 0));
+}
+.scroll-captions > div { position: absolute; left: clamp(26px, 6%, 96px); top: 50%; width: min(370px, 34%); opacity: 0; }
+.scroll-captions > div:first-child { opacity: 1; }
+.scroll-captions > div > div { transform: translateY(-50%); }
+.scroll-captions .is-current a { pointer-events: auto; }
+
+.scroll-scene h1 { margin: 0; font: 600 clamp(2.2rem, 4vw, 3.1rem)/1.08 var(--serif); letter-spacing: -0.025em; }
+.scroll-scene h2 { margin: 0 0 12px; font: 600 clamp(1.45rem, 2.3vw, 1.95rem)/1.2 var(--serif); letter-spacing: -0.015em; }
+.scroll-scene h2 .chap-num { display: block; margin: 0 0 6px; }
+.scroll-scene p { margin: 0 0 12px; color: var(--muted); font: 400 1.05rem/1.5 var(--serif); }
+.scroll-scene .subtitle { margin: 6px 0 22px; color: var(--ink); font-size: 1.2rem; font-style: italic; }
+.scroll-scene .result { color: var(--ink); font-size: 1.3rem; line-height: 1.4; }
+.scroll-scene .result strong,
+.scroll-scene .live { color: var(--blue); font-variant-numeric: tabular-nums; }
+.scroll-scene .small { font: 400 0.8rem/1.45 var(--sans); }
+.scroll-captions a { color: var(--ink); }
+.scroll-skip {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  z-index: 2;
+  padding: 4px 8px;
+  background: rgba(250, 249, 246, 0.85);
+  color: var(--muted);
+  font: 400 0.8rem/1.4 var(--sans);
+}
+
+.scroll-scene [class^="c-"] { font-weight: 600; }
+.c-teal { color: var(--teal); } .c-alert { color: var(--alert); } .c-blue { color: var(--blue); }
+.c-plum { color: var(--plum); } .c-amber { color: #86683A; } .c-ink { color: var(--ink); }
+.scroll-scene [data-link] { background: linear-gradient(currentColor, currentColor) 0 96% / calc(var(--on, 0) * 100%) 1.5px no-repeat; }
+.scroll-captions .is-current [data-link] { pointer-events: auto; }
+.scroll-scene .live-line { min-height: 1.4em; color: var(--ink); font: 500 0.92rem/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+
+
+/* The optimisation problem: shown whole, then one line at a time (--whole 1 → 0) */
+.program { position: absolute; left: 42%; right: 4%; bottom: 5%; color: var(--ink); font: 400 1.12rem/1.3 var(--serif); pointer-events: none;
+  transform-origin: 0 100%; transform: translateY(calc(var(--whole, 1) * -24vh)) scale(calc(1 + var(--whole, 1) * 0.16)); }
+.program > div { display: grid; grid-template-columns: 4rem 15.5rem 1fr; gap: 14px; align-items: baseline; padding: 5px 10px; border-left: 2px solid rgba(74, 109, 108, var(--on, 0));
+  opacity: var(--show, 1); transform-origin: 0 50%; transform: scale(calc(1 + var(--on, 0) * var(--zoom, 0) * 0.12)); }
+.program > div[data-line="physics"] { margin-top: 8px; }
+.program i { color: var(--muted); font-size: 0.95rem; }
+.program em { font-style: normal; }
+.program span { color: var(--muted); font-size: 0.95rem; }
+.program sub { font-size: 0.68em; line-height: 0; }
+
+.closing { max-width: 46rem; margin: 0 auto; padding: 22vh 26px 20vh; }
+.closing h2 { margin: 0 0 22px; font: 600 clamp(1.45rem, 2.3vw, 1.95rem)/1.2 var(--serif); letter-spacing: -0.015em; }
+.closing p { color: var(--muted); font: 400 1.1rem/1.5 var(--serif); } .closing strong { color: var(--ink); }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 34px 0 40px; }
+.stats b { display: block; margin-bottom: 8px; color: var(--ink); font: 600 clamp(1.5rem, 2.4vw, 2rem)/1.15 var(--serif); letter-spacing: -0.015em; white-space: nowrap; }
+.stats span { color: var(--muted); font: 400 0.95rem/1.45 var(--sans); }
+.closing a { color: var(--ink); }
+.closing h3 { margin: 64px 0 12px; font: 600 1.05rem/1.3 var(--serif); }
+.refs { margin: 0; padding: 0; list-style: none; } .refs li { margin: 0 0 9px; color: var(--muted); font: 400 0.88rem/1.5 var(--sans); }
+@media (max-width: 780px) { .stats { grid-template-columns: 1fr; gap: 22px; } }
+
+.rail { position: fixed; z-index: 5; right: 22px; top: 18px; display: flex; gap: 18px; font: 400 0.8rem/1.3 var(--sans); }
+.rail a { padding: 4px 0; border-bottom: 1.5px solid transparent; color: var(--muted); text-decoration: none; }
+.rail a:hover, .rail a[aria-current] { border-color: currentColor; color: var(--ink); }
+a:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+@media (max-width: 780px) {
+  .rail { left: 0; right: 0; top: 0; justify-content: space-between; padding: 8px 14px; gap: 8px; overflow-x: auto; background: rgba(250, 249, 246, 0.94); font-size: 0.7rem; white-space: nowrap; }
+}
+@media (max-width: 780px) {
+  .scroll-captions::before { display: none; }
+  .scroll-canvas canvas { height: 62%; }
+  .scroll-captions > div {
+    top: auto;
+    bottom: 52px;
+    left: 22px;
+    right: 22px;
+    width: auto;
+    padding-top: 12px;
+    background: linear-gradient(rgba(250, 249, 246, 0), rgba(250, 249, 246, 0.94) 14%);
+  }
+  .scroll-captions > div > div { transform: none; }
+  .scroll-scene .subtitle { margin-bottom: 12px; }
+  .scroll-scene .result { font-size: 1.12rem; }
+  .scroll-scene p { font-size: 1rem; }
+}
+
+@media (max-width: 780px) {
+  .program { left: 12px; right: 12px; top: 12%; bottom: auto; font-size: 1rem; transform: none; }
+  .program > div { grid-template-columns: 3.2rem 1fr auto; gap: 6px; padding: 2px 6px; font-size: 0.95rem; background: rgba(250, 249, 246, 0.8); transform: none; }
+  .program.is-zoomed { top: 45%; }
+  .program i, .program span { font-size: 0.8rem; }
+}
